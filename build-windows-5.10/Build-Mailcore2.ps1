@@ -45,7 +45,7 @@ $OpenSslDependencyPath = "$PrebuiltDependenciesRoot\openssl"
 
 $Dependencies = @(
     @{ Name = "CTemplate"; GitUrl = "git@github.com:readdle/ctemplate.git"; GitBranch = "master"; Directory = $CTemplateDependencyDir; }
-    @{ Name = "LibEtPan"; GitUrl = "git@github.com:readdle/libetpan.git"; GitRevision = "master"; Directory = $LibEtPanDependencyDir; }
+    @{ Name = "LibEtPan"; GitUrl = "git@github.com:readdle/libetpan.git"; GitBranch = "1.9.3-readdle.11"; Directory = $LibEtPanDependencyDir; }
     @{ Name = "Tidy HTML5"; GitUrl = "git@github.com:readdle/tidy-html5.git"; GitBranch = "spark2"; Directory = $TidyDependencyDir; }
 )
 
