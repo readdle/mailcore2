@@ -272,7 +272,7 @@ var targets: [Target] = [
             "unittest.cpp",
             "unittest.mm"
         ],
-        sources: ["CertificateUtilsTests.swift", "IMAPAutomaticDisconnectDelayTests.swift", "IMAPConnectionLeaseTests.swift", "IMAPConnectionOwnerLifetimeTests.swift", "IMAPEnvelopeAddressTests.swift", "IMAPIdentityTests.swift", "IMAPIdleCancellationTests.swift", "IMAPInterruptCurrentCommandTests.swift", "IMAPLoginTests.swift", "IMAPLogoutTests.swift", "LeaseTestTCPEndpoint.swift", "LibetpanHelperTests.swift", "SMTPCheckAccountTests.swift", "unittest.swift"],
+        sources: ["CertificateUtilsTests.swift", "IMAPAllHeadersTests.swift", "IMAPAutomaticDisconnectDelayTests.swift", "IMAPConnectionLeaseTests.swift", "IMAPConnectionOwnerLifetimeTests.swift", "IMAPEnvelopeAddressTests.swift", "IMAPIdentityTests.swift", "IMAPIdleCancellationTests.swift", "IMAPInterruptCurrentCommandTests.swift", "IMAPLoginTests.swift", "IMAPLogoutTests.swift", "LeaseTestTCPEndpoint.swift", "LibetpanHelperTests.swift", "SMTPCheckAccountTests.swift", "unittest.swift"],
         resources: [
             .copy("data")
         ]
