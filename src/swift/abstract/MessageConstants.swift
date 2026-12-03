@@ -29,6 +29,7 @@ public struct MCOIMAPMessagesRequestKind : OptionSet {
     public static let gmailThreadID     = MCOIMAPMessagesRequestKind(rawValue: 1 << 8)
     public static let extraHeaders      = MCOIMAPMessagesRequestKind(rawValue: 1 << 9)
     public static let size              = MCOIMAPMessagesRequestKind(rawValue: 1 << 10)
+    public static let allHeaders        = MCOIMAPMessagesRequestKind(rawValue: 1 << 11) // BODY.PEEK[HEADER] in place of HEADER.FIELDS
     
     internal func toCIMAPMessagesRequestKind() -> CIMAPMessagesRequestKind {
         return CIMAPMessagesRequestKind(rawValue: CEnumInt(self.rawValue))

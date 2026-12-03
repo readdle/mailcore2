@@ -2689,6 +2689,7 @@ IMAPSyncResult * IMAPSession::fetchMessages(String * folder, IMAPMessagesRequest
          */
         if ((requestKind & IMAPMessagesRequestKindAllHeaders) != 0) {
            section = mailimap_section_new_header();
+           mailimap_header_list_free(imap_hdrlist);
         } else {
            section = mailimap_section_new_header_fields(imap_hdrlist);
         }
