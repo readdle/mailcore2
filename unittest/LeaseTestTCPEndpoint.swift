@@ -12,6 +12,7 @@
 import Darwin
 import Dispatch
 import Foundation
+import zlib
 
 /// A TCP endpoint that accepts connections and never answers a command.
 ///
@@ -37,6 +38,7 @@ final class LeaseTestTCPEndpoint {
     private let refusals: [String: Refusal]
     private let beforeAnswering: [String: () -> Void]
     private let replies: ((String) -> String?)?
+    private let textAfterCompressReply: String?
     private let acceptQueue = DispatchQueue(label: "LeaseTestTCPEndpoint.accept")
     private let lock = NSLock()
     private var acceptedSockets: [Int32] = []
@@ -54,17 +56,21 @@ final class LeaseTestTCPEndpoint {
     /// blocked in that command's read, which is the one moment a test can act on it from another
     /// thread with a known position in the client's command sequence. `refusals` answers a listed
     /// command with its own reply instead. `replies` serves untagged line protocols (SMTP): it maps each
-    /// received line to the text to send back, nil for none.
+    /// received line to the text to send back, nil for none. A non-nil `textAfterCompressReply`
+    /// answers COMPRESS and compresses the connection from there on; the text goes out compressed
+    /// in the same send() as the OK. An empty text is a bare flush, as Dovecot may send.
     init(greeting: String? = nil,
          answers: [String: String] = [:],
          refusals: [String: Refusal] = [:],
          beforeAnswering: [String: () -> Void] = [:],
-         replies: ((String) -> String?)? = nil) throws {
+         replies: ((String) -> String?)? = nil,
+         textAfterCompressReply: String? = nil) throws {
         self.greeting = greeting
         self.answers = answers
         self.refusals = refusals
         self.beforeAnswering = beforeAnswering
         self.replies = replies
+        self.textAfterCompressReply = textAfterCompressReply
 
         // Everything below works on a local descriptor: a closure that touched `listeningSocket`
         // would capture self before `port` is initialized.
@@ -157,10 +163,12 @@ final class LeaseTestTCPEndpoint {
             let refusals = self.refusals
             let beforeAnswering = self.beforeAnswering
             let replies = self.replies
+            let textAfterCompressReply = self.textAfterCompressReply
             DispatchQueue.global().async { [weak self] in
                 var buffer = [UInt8](repeating: 0, count: 1024)
                 var pending = ""
                 var refusedAndClosed = false
+                var compression: RawDeflate?
                 while refusedAndClosed == false {
                     let received = recv(accepted, &buffer, buffer.count, 0)
                     guard received > 0 else {
@@ -169,7 +177,8 @@ final class LeaseTestTCPEndpoint {
                     guard answers.isEmpty == false || refusals.isEmpty == false || replies != nil else {
                         continue
                     }
-                    pending += String(decoding: buffer[0..<Int(received)], as: UTF8.self)
+                    let bytes = Array(buffer[0..<Int(received)])
+                    pending += String(decoding: compression?.decompress(bytes) ?? bytes, as: UTF8.self)
                     while let lineEnd = pending.range(of: "\r\n") {
                         let line = String(pending[..<lineEnd.lowerBound])
                         pending.removeSubrange(..<lineEnd.upperBound)
@@ -185,7 +194,14 @@ final class LeaseTestTCPEndpoint {
                             continue
                         }
                         let command = words[1].uppercased()
-                        let reply: [UInt8]
+                        var reply: [UInt8]
+                        if command == "COMPRESS", let text = textAfterCompressReply {
+                            let started = RawDeflate()
+                            compression = started
+                            reply = Array("\(words[0]) OK Begin compression.\r\n".utf8) + started.compress(Array(text.utf8))
+                            _ = reply.withUnsafeBufferPointer { send(accepted, $0.baseAddress!, $0.count, 0) }
+                            continue
+                        }
                         if let refusal = refusals[command] {
                             reply = Array(refusal.reply(String(words[0])).utf8)
                             refusedAndClosed = refusal.closesConnection
@@ -197,6 +213,7 @@ final class LeaseTestTCPEndpoint {
                         else {
                             continue
                         }
+                        reply = compression?.compress(reply) ?? reply
                         _ = reply.withUnsafeBufferPointer { send(accepted, $0.baseAddress!, $0.count, 0) }
                         if refusedAndClosed {
                             break
@@ -256,6 +273,50 @@ final class LeaseTestTCPEndpoint {
         for accepted in sockets {
             shutdown(accepted, SHUT_RDWR)
         }
+    }
+}
+
+/// The two raw deflate streams of an IMAP COMPRESS=DEFLATE connection (RFC 4978).
+private final class RawDeflate {
+
+    private var deflater = z_stream()
+    private var inflater = z_stream()
+
+    init() {
+        deflateInit2_(&deflater, Z_DEFAULT_COMPRESSION, Z_DEFLATED, -MAX_WBITS, 8, Z_DEFAULT_STRATEGY,
+                      ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size))
+        inflateInit2_(&inflater, -MAX_WBITS, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size))
+    }
+
+    deinit {
+        deflateEnd(&deflater)
+        inflateEnd(&inflater)
+    }
+
+    /// Ends with a sync flush, so no input still makes the five bytes of an empty block.
+    func compress(_ bytes: [UInt8]) -> [UInt8] {
+        return run(&deflater, bytes) { deflate($0, Z_SYNC_FLUSH) }
+    }
+
+    func decompress(_ bytes: [UInt8]) -> [UInt8] {
+        return run(&inflater, bytes) { inflate($0, Z_SYNC_FLUSH) }
+    }
+
+    private func run(_ stream: inout z_stream, _ input: [UInt8], _ step: (UnsafeMutablePointer<z_stream>) -> Int32) -> [UInt8] {
+        var input = input
+        // Enough for the few lines a test sends at once.
+        var output = [UInt8](repeating: 0, count: 64 * 1024)
+        let capacity = output.count
+        input.withUnsafeMutableBufferPointer { source in
+            output.withUnsafeMutableBufferPointer { target in
+                stream.next_in = source.baseAddress
+                stream.avail_in = uInt(source.count)
+                stream.next_out = target.baseAddress
+                stream.avail_out = uInt(capacity)
+                _ = step(&stream)
+            }
+        }
+        return Array(output[0..<(capacity - Int(stream.avail_out))])
     }
 }
 
