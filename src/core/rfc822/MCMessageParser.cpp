@@ -64,6 +64,9 @@ void MessageParser::setBytes(char * dataBytes, unsigned int dataLength)
     struct mailmime * mime;
     
     msg = data_message_init(dataBytes, dataLength);
+    if (msg == NULL) {
+        return;
+    }
     mailmessage_get_bodystructure(msg, &mime);
     mMainPart = (AbstractPart *) Attachment::attachmentsWithMIME(msg->msg_mime)->retain();
     mMainPart->applyUniquePartID();
