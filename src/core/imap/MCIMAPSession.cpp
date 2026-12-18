@@ -1106,7 +1106,9 @@ void IMAPSession::login(ErrorCode * pError)
     else {
         // TODO: capabilities should be shared with other sessions for non automatic capabilities sessions.
     }
-    enableFeatures();
+    * pError = enableFeatures();
+    if (* pError != ErrorNone)
+        return;
 
     if (isAutomaticConfigurationEnabled()) {
         bool hasDefaultNamespace = false;
@@ -4703,7 +4705,7 @@ bool IMAPSession::isAutomaticConfigurationEnabled()
     return mAutomaticConfigurationEnabled;
 }
 
-bool IMAPSession::enableFeature(String * feature)
+ErrorCode IMAPSession::enableFeature(String * feature)
 {
     struct mailimap_capability_data * caps;
     clist * cap_list;
@@ -4718,30 +4720,34 @@ bool IMAPSession::enableFeature(String * feature)
     struct mailimap_capability_data * result;
     r = mailimap_enable(mImap, caps, &result);
     mailimap_capability_data_free(caps);
-    if (r != MAILIMAP_NO_ERROR)
-        return false;
-    
-    mailimap_capability_data_free(result);
-    
-    return true;
+    if (r == MAILIMAP_ERROR_STREAM || r == MAILIMAP_ERROR_PARSE) {
+        mShouldDisconnect = true;
+        return r == MAILIMAP_ERROR_STREAM ? ErrorConnection : ErrorParse;
+    }
+    if (r == MAILIMAP_NO_ERROR)
+        mailimap_capability_data_free(result);
+
+    // A tagged refusal of an optional extension leaves the session usable.
+    return ErrorNone;
 }
 
-void IMAPSession::enableFeatures()
+ErrorCode IMAPSession::enableFeatures()
 {
     if (isCompressionEnabled()) {
         ErrorCode error = ErrorNone;
         enableCompression(&error);
+        if (error == ErrorConnection || error == ErrorParse)
+            return error;
         if (error != ErrorNone) {
             MCLog("could not enable compression");
         }
     }
-    
-    if (isQResyncEnabled()) {
-        enableFeature(MCSTR("QRESYNC"));
-    }
-    else if (isCondstoreEnabled()) {
-        enableFeature(MCSTR("CONDSTORE"));
-    }
+
+    if (isQResyncEnabled())
+        return enableFeature(MCSTR("QRESYNC"));
+    if (isCondstoreEnabled())
+        return enableFeature(MCSTR("CONDSTORE"));
+    return ErrorNone;
 }
 
 void IMAPSession::enableCompression(ErrorCode * pError)

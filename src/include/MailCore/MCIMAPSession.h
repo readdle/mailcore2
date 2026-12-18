@@ -374,8 +374,8 @@ namespace mailcore {
                                        HashMap * mapping, IMAPProgressCallback * progressCallback,
                                        Array * extraHeaders, ErrorCode * pError);
         void capabilitySetWithSessionState(IndexSet * capabilities);
-        bool enableFeature(String * feature);
-        void enableFeatures();
+        ErrorCode enableFeature(String * feature);
+        ErrorCode enableFeatures();
         Data * fetchMessage(String * folder, bool identifier_is_uid, uint32_t identifier,
                             IMAPProgressCallback * progressCallback, ErrorCode * pError);
         void storeFlagsAndCustomFlags(String * folder, bool identifier_is_uid, IndexSet * identifiers,

@@ -86,6 +86,18 @@ final class IMAPCompressTests: XCTestCase {
         try checkRepliesStayMatched(whenCompressReplyIsFollowedBy: "* OK \(noise)\r\n")
     }
 
+    /// A COMPRESS that breaks the connection fails the login. The next command of the login would
+    /// otherwise reconnect and log in again from inside it, until the stack ran out.
+    func testConnectionClosedOnCompressFailsTheLogin() throws {
+        let endpoint = try LeaseTestTCPEndpoint(greeting: "* OK [CAPABILITY \(Self.capabilities)] ready\r\n",
+                                                answers: Self.answers,
+                                                refusals: ["COMPRESS": .init(reply: { _ in "" }, closesConnection: true)])
+        defer { endpoint.stop() }
+
+        XCTAssertNotNil(try noopErrorCodes(count: 1, on: endpoint).first ?? nil)
+        XCTAssertEqual(endpoint.acceptedClientCount, 1, "Login was expected not to reconnect from inside itself")
+    }
+
     /// Whatever puts the replies out of step, the connection is of no use from then on: the next
     /// operation must get a new one.
     func testReplyToAnotherCommandDropsTheConnection() throws {
