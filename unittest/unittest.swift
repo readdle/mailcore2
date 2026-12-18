@@ -274,6 +274,16 @@ class unittest : XCTestCase {
 
     }
     
+    func testMessageParserWithUnknownEncodedWordEncodingInAddress() {
+        // libetpan used to reject the whole message for an encoded word with an encoding
+        // other than B or Q in an address field; the word is now kept as plain text.
+        let data = "From: =?utf-8?X?abc?= <a@example.com>\r\n\r\nBody\r\n".data(using: .utf8)!
+        let parser = MCOMessageParser(data: data)
+        XCTAssertNotNil(parser.mainPart())
+        XCTAssertEqual(parser.header.from?.mailbox, "a@example.com")
+        XCTAssertEqual(parser.header.from?.displayName, "=?utf-8?X?abc?=")
+    }
+    
     func testCharsetDetection() {
         let list =  try! FileManager.default.subpathsOfDirectory(atPath: _charsetDetectionPath.path)
         for name in list {
