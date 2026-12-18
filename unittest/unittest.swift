@@ -274,12 +274,14 @@ class unittest : XCTestCase {
 
     }
     
-    func testMessageParserWhenLibetpanCannotLoadMessage() {
-        // An encoded word in an address field with an encoding other than B or Q makes
-        // libetpan's data_message_init return NULL.
+    func testMessageParserWithUnknownEncodedWordEncodingInAddress() {
+        // libetpan used to reject the whole message for an encoded word with an encoding
+        // other than B or Q in an address field; the word is now kept as plain text.
         let data = "From: =?utf-8?X?abc?= <a@example.com>\r\n\r\nBody\r\n".data(using: .utf8)!
         let parser = MCOMessageParser(data: data)
-        XCTAssertNil(parser.mainPart())
+        XCTAssertNotNil(parser.mainPart())
+        XCTAssertEqual(parser.header.from?.mailbox, "a@example.com")
+        XCTAssertEqual(parser.header.from?.displayName, "=?utf-8?X?abc?=")
     }
     
     func testCharsetDetection() {
